@@ -15,22 +15,37 @@
   </div>
 </header>
 <main>
-  <div class="dateline"><span>Čtvrtek 10. prosince 2026</span><span>Testovací čas <b id="wallClock">15:00</b></span></div>
+  <div class="dateline"><span>Výukový prototyp</span><span>Hodiny haly <b id="hallDay"></b> <b id="wallClock">15:00</b></span></div>
   <p id="connection" class="notice error" role="alert" hidden></p>
   <div id="bookPage">
-    <h1>Rezervace kurtu</h1>
-    <p class="lead">Vyber si hodinu hry. Vstupní kód pak ukážeš na recepci.</p>
-    <div class="grid">
-      <section class="panel">
-        <h2>Kurt a termín</h2>
-        <form id="bookForm">
-          <div class="fields">
-            <label>Sport<select id="sport"></select></label>
-            <label>Kurt<select id="court"></select></label>
-            <label>Začátek<select id="start"><option>16:00</option><option>16:30</option><option selected>17:00</option><option>17:30</option><option>18:00</option></select></label>
-            <div class="price"><span>Cena za 60 minut</span><b id="price">280 Kč</b></div>
-          </div>
-          <hr>
+    <h1>Rezervace kurtů</h1>
+    <p class="lead">Zvol sport a klikni na volný začátek hodinového termínu.</p>
+    <section class="panel calendar" aria-label="Rozpis kurtů">
+      <div class="schedule-bar">
+        <div id="sports" class="sports" role="group" aria-label="Sport"></div>
+        <div class="date-controls">
+          <button type="button" class="date-arrow" id="prev" aria-label="Předchozí den">‹</button>
+          <label class="sr-only" for="day">Datum rezervace</label>
+          <select id="day"></select>
+          <button type="button" class="date-arrow" id="next" aria-label="Další den">›</button>
+        </div>
+      </div>
+      <div class="schedule-meta"><h2 id="scheduleTitle">Rozpis kurtů</h2><button id="refresh" class="text-btn">Aktualizovat rozpis</button></div>
+      <div class="schedule-wrap" tabindex="0" role="region" aria-label="Časová mřížka, lze posouvat vodorovně">
+        <table class="schedule" id="schedule" aria-labelledby="scheduleTitle"></table>
+      </div>
+      <p class="muted" id="scheduleNote" role="status" hidden></p>
+      <div class="legend" aria-label="Legenda">
+        <span><i class="swatch free" aria-hidden="true"></i>Volný začátek</span>
+        <span><i class="swatch busy" aria-hidden="true"></i>Obsazeno</span>
+        <span><i class="swatch closed" aria-hidden="true"></i>Mimo nabídku</span>
+        <span><i class="swatch picked" aria-hidden="true"></i>Vybraný termín</span>
+      </div>
+    </section>
+    <div class="grid booking-flow" id="bookingFlow" hidden>
+      <section class="panel" id="bookingPanel" aria-label="Potvrzení rezervace">
+        <div id="selection" class="selection-head" hidden><div><h2 id="selectedSlot"></h2><p id="selectedDate" class="muted"></p></div><b id="price"></b></div>
+        <form id="bookForm" hidden>
           <h3>Údaje hráče</h3>
           <div class="fields">
             <label>Jméno<input id="player" required maxlength="120" value="Eva Testová" autocomplete="off"></label>
@@ -39,7 +54,7 @@
           <details class="sim"><summary>Nastavení testu</summary>
             <label class="check"><input type="checkbox" id="codeFail"> První vytvoření kódu selže</label>
           </details>
-          <button type="submit" class="primary" id="book">Rezervovat kurt</button>
+          <div class="actions"><button type="submit" class="primary" id="book">Potvrdit rezervaci</button><button type="button" id="cancelBooking" class="quiet">Zrušit výběr</button></div>
         </form>
         <p id="bookMsg" class="notice" role="status" hidden></p>
         <div id="confirmation" class="ticket" hidden aria-live="polite">
@@ -51,10 +66,9 @@
         </div>
         <button id="recover" class="secondary" hidden>Znovu připravit potvrzení</button>
       </section>
-      <aside class="panel offers"><h2 id="offersHeading">Volné termíny</h2><p class="muted" id="offersHelp">Pro vybraný sport, od nejbližšího času.</p>
-        <button id="refresh" class="text-btn">Aktualizovat nabídku</button>
+      <aside class="panel offers" id="offerPanel" hidden><h2>Náhradní termíny</h2><p class="muted">Téhož dne, od nejbližšího času. Náhradu je potřeba potvrdit.</p>
         <ul id="options" class="slots" aria-live="polite"></ul>
-        <button id="cancelOffer" class="quiet" hidden>Ukončit výběr</button>
+        <button id="cancelOffer" class="quiet">Ukončit výběr</button>
       </aside>
     </div>
   </div>
@@ -77,7 +91,7 @@
           <p id="findMsg" class="notice" role="status" hidden></p>
         </section>
         <section class="panel clock"><h2>Hodiny haly</h2><p class="muted">Posun času vyhodnotí konec termínu u všech otevřených návštěv.</p>
-          <form id="clockForm" class="line"><label>Testovací čas<input id="clock" type="time" required value="17:00"></label><button class="secondary">Nastavit čas</button></form>
+          <form id="clockForm" class="line"><label>Den<select id="clockDay" required></select></label><label>Testovací čas<input id="clock" type="time" required value="17:00"></label><button class="secondary">Nastavit čas</button></form>
           <p id="clockMsg" class="notice" role="status" hidden></p>
         </section>
       </div>

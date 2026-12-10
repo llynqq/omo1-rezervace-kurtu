@@ -6,7 +6,7 @@ button,input,select { font: inherit; }
 button { cursor: pointer; }
 button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #227b89; outline-offset: 3px; }
 .top { background: #173a39; color: white; }
-.top-in,main,footer { width: min(1050px, calc(100% - 48px)); margin-inline: auto; }
+.top-in,main,footer { width: min(1260px, calc(100% - 56px)); margin-inline: auto; }
 .top-in { min-height: 67px; display: flex; justify-content: space-between; align-items: center; gap: 18px; }
 .brand { display: flex; align-items: center; gap: 11px; font-size: 1.08rem; font-weight: 720; }
 .court-mark { width: 30px; height: 23px; border: 2px solid #d5ef95; border-radius: 2px; position: relative; }
@@ -17,7 +17,7 @@ nav { display: flex; gap: 4px; }
 nav button { padding: .5rem 1rem; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #e6eeea; }
 nav button[aria-current=page] { background: #d9efa7; color: #163734; font-weight: 680; }
 main { flex: 1; padding-bottom: 32px; }
-.dateline { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px 16px; border-bottom: 1px solid #ced8d0; padding: 18px 0 12px; color: #50635c; font-size: .88rem; }
+.dateline { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px 16px; border-bottom: 1px solid #ced8d0; padding: 15px 0 11px; color: #50635c; font-size: .83rem; }
 .dateline b, .ticket-code strong, .summary, .status { font-variant-numeric: tabular-nums; }
 h1,h2,h3,p { margin: 0; }
 h1 { margin-top: 21px; font-size: clamp(2.15rem,4.7vw,3.35rem); letter-spacing: -.052em; line-height: 1.1; font-weight: 710; }
@@ -67,3 +67,52 @@ fieldset { padding: 0; margin: 0; border: none; }.line button { margin: 0; }
 footer { border-top: 1px solid #d0dad2; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 14px; padding: 14px 0 22px; color: #55665d; font-size: .82rem; }
 @media(max-width:720px){.grid{grid-template-columns:1fr}.top-in,main,footer{width:calc(100% - 32px)}.panel{padding:18px}.top-in{min-height:60px}.lead{margin-bottom:18px}}
 @media(max-width:390px){.fields{grid-template-columns:1fr}.top-in,main,footer{width:calc(100% - 24px)}nav button{padding:.4rem .55rem}.brand{gap:7px}.court-mark{width:24px}.price{padding:0}}
+
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.calendar { padding:0; overflow:hidden; }
+.schedule-bar,.schedule-meta,.legend,.sports,.date-controls { display:flex; align-items:center; gap:8px; }
+.schedule-bar,.schedule-meta { justify-content:space-between; flex-wrap:wrap; padding:15px 21px; }
+.schedule-bar { border-bottom:1px solid #dae4dc; }
+.sports { flex-wrap:wrap; }
+.sports button,.date-arrow { color:#284940; background:#fff; border:1px solid #c0d0c7; border-radius:6px; min-height:41px; padding:8px 13px; font-size:.9rem; font-weight:650; }
+.sports button[aria-pressed=true] { border-color:#20564b; background:#20564b; color:#fff; }
+.date-arrow { min-width:41px; font-size:1.28rem; line-height:1; }
+.date-arrow:disabled { background:#f0f3ef; color:#7a8880; }
+.date-controls select { width:139px; margin:0; font-size:.9rem; }
+.schedule-meta { padding-block:14px 12px; }
+.schedule-meta h2 { margin:0; font-size:1.13rem; }
+.schedule-wrap { margin:0 20px; overflow:auto; border:1px solid #cbd9d0; border-radius:8px; }
+.schedule-wrap:focus-visible { outline:3px solid #227b89; outline-offset:3px; }
+.schedule { border-collapse:separate; border-spacing:0; width:100%; table-layout:fixed; font-variant-numeric:tabular-nums; }
+.schedule th,.schedule td { border-right:1px solid #dfe6e0; border-bottom:1px solid #dfe6e0; }
+.schedule tr:last-child td,.schedule tbody tr:last-child th { border-bottom:0; }
+.schedule tr > :last-child { border-right:0; }
+.schedule thead th { background:#edf2eb; color:#39584b; font-size:.82rem; padding:9px 5px; }
+.schedule .court-col { width:105px; }
+.schedule tr > th:first-child { position:sticky; left:0; z-index:1; padding-inline:12px; text-align:left; }
+.schedule tbody th { background:#fbfcfa; color:#243c34; font-size:.96rem; }
+.schedule tbody th small { margin-top:1px; }
+.schedule td { padding:3px; height:59px; background:#fff; }
+.court-slot { display:flex; width:100%; height:49px; align-items:center; justify-content:center; text-align:center; border:1px solid transparent; border-radius:5px; padding:0 4px; font-size:.83rem; font-weight:650; }
+.court-slot.free,.swatch.free { background:#ddf0e2; color:#215342; border-color:#bedcc7; }
+button.court-slot.free:hover { background:#cae7d2; border-color:#6da380; }
+.court-slot.busy,.swatch.busy { background:#e2e8eb; color:#3e5360; border-color:#d3dce2; }
+.court-slot.closed,.swatch.closed { background:repeating-linear-gradient(135deg,#f7f8f6 0 6px,#eff2ef 6px 7px); color:#53645c; border-color:#e2e7e1; }
+.court-slot.picked,.swatch.picked { background:#225d52; color:white; border-color:#225d52; }
+button.court-slot.picked:hover { background:#184c43; color:#fff; }
+.court-slot.continued { border-color:#83b1a2; background:#e0ede7; color:#204d43; }
+#scheduleNote { margin:12px 21px 0; }
+.legend { flex-wrap:wrap; gap:10px 20px; padding:14px 21px 16px; color:#485f55; font-size:.82rem; }
+.legend span { display:inline-flex; align-items:center; gap:6px; }
+.swatch { display:inline-block; width:16px; height:14px; border:1px solid; border-radius:3px; }
+.booking-flow { margin-top:17px; grid-template-columns:minmax(0,1.55fr) minmax(0,1fr); }
+.selection-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:15px; padding-bottom:14px; border-bottom:1px solid #dee5dd; }
+.selection-head h2 { margin:0; }.selection-head b { white-space:nowrap; font-size:1.16rem; }
+#bookForm .actions { margin-top:7px; }
+@media(max-width:720px) {
+  .schedule-bar,.schedule-meta,.legend { padding-inline:13px; }
+  .schedule-wrap { margin-inline:12px; }
+  .schedule .court-col { width:87px; }
+  .schedule tr > th:first-child { padding-inline:8px; }
+  .booking-flow { grid-template-columns:1fr; }
+}

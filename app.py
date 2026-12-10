@@ -89,12 +89,18 @@ class Handler(BaseHTTPRequestHandler):
         key = (method,path.path)
         query = parse_qs(path.query)
         if key == ("GET","/api/config"):
-            return {"day":m.DAY,"clock":m.hhmm(m.now(db)),
+            day, minute = m.clock(db)
+            return {"day":m.DAY,"lastDay":m.LAST_DAY,"clockDay":day,"clock":m.hhmm(minute),
                     "courts":[{"sport":s,"court":c,"price":p} for s,c,_,_,p in m.COURTS]}, None
+        if key == ("GET","/api/schedule"):
+            sport=query.get("sport",["Badminton"])[0]
+            day=m.parse_day(query.get("day",[m.DAY])[0])
+            return m.schedule(db,sport,day),None
         if key == ("GET","/api/offers"):
             sport=query.get("sport",["Badminton"])[0]
             start=m.parse_time(query.get("start",["17:00"])[0])
-            return {"options":m.offers(db,sport,start)},None
+            day=m.parse_day(query.get("day",[m.DAY])[0])
+            return {"options":m.offers(db,sport,start,day)},None
         if key == ("POST","/api/book"):
             return m.book(db,data),None
         if key == ("POST","/api/recover"):
@@ -116,12 +122,14 @@ class Handler(BaseHTTPRequestHandler):
             db.execute("DELETE FROM sessions WHERE token=?",(sid,))
             return {},"desk=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/"
         if key==("GET","/api/desk/state"):
-            return {"clock":m.hhmm(m.now(db)), "visit":m.details(db,bid) if bid else None},None
+            day, minute=m.clock(db)
+            return {"clockDay":day,"clock":m.hhmm(minute), "visit":m.details(db,bid) if bid else None},None
         if key==("POST","/api/desk/verify"):
             return m.verify(db,sid,data),None
         if key==("POST","/api/desk/clock"):
             m.set_clock(db,data)
-            return {"clock":m.hhmm(m.now(db)),"visit":m.details(db,bid) if bid else None},None
+            day, minute=m.clock(db)
+            return {"clockDay":day,"clock":m.hhmm(minute),"visit":m.details(db,bid) if bid else None},None
         if key==("GET","/api/desk/ledger"):
             return {"rows":[m.payment_row(r) for r in db.execute("SELECT * FROM payments ORDER BY rowid DESC")]},None
         if key==("GET","/api/desk/payment"):
@@ -136,8 +144,8 @@ class Handler(BaseHTTPRequestHandler):
             db.execute("UPDATE sessions SET selected=NULL")
             for table in ("history","loans","payments","attempts","bookings"):
                 db.execute("DELETE FROM "+table)
-            db.execute("UPDATE clock SET minute=? WHERE id=1",(m.INITIAL_TIME,))
-            return {"clock":m.hhmm(m.INITIAL_TIME)},None
+            db.execute("UPDATE clock SET day=?,minute=? WHERE id=1",(m.DAY,m.INITIAL_TIME,))
+            return {"clockDay":m.DAY,"clock":m.hhmm(m.INITIAL_TIME)},None
         if not bid or data.get("booking") != m.rid(bid):
             raise m.Problem("Nejdřív ověř správnou rezervaci.",409)
         if key==("POST","/api/desk/pay"):

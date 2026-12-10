@@ -3,9 +3,10 @@ import json
 import re
 import secrets
 import sqlite3
-import string
+from datetime import date, timedelta
 
 DAY = "2026-12-10"
+LAST_DAY = (date.fromisoformat(DAY) + timedelta(days=6)).isoformat()
 INITIAL_TIME = 15 * 60
 # sport, kurt, otevření, zavření, hodinová cena v Kč
 COURTS = [
@@ -16,6 +17,9 @@ COURTS = [
     ("Squash", "S1", 1020, 1080, 220),
 ]
 GEAR = {"K12": "Klíč K12", "R07": "Raketa R07"}
+# Blokace hromadných tréninků v dalších dnech cvičného kalendáře.
+TRAINING = {"B1": [(600, 720), (1020, 1110)], "B2": [(900, 1020)],
+            "B3": [(960, 1080)], "T1": [(660, 780)], "S1": [(1080, 1140)]}
 
 
 class Problem(Exception):
@@ -33,6 +37,16 @@ def parse_time(value):
         raise Problem("Zadej platný čas ve formátu HH:MM.")
     hours, minutes = map(int, value.split(":"))
     return hours * 60 + minutes
+
+
+def parse_day(value):
+    try:
+        day = date.fromisoformat(value).isoformat()
+    except (ValueError, TypeError):
+        raise Problem("Vyber platné datum.")
+    if not DAY <= day <= LAST_DAY:
+        raise Problem("Vyber den z nabídky ukázkového kalendáře.")
+    return day
 
 
 def field(data, name, label, limit=120):
@@ -54,11 +68,13 @@ def initialize(path):
     try:
         db.executescript("""
             PRAGMA journal_mode=WAL;
-            CREATE TABLE IF NOT EXISTS clock(id INTEGER PRIMARY KEY CHECK(id=1), minute INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS clock(id INTEGER PRIMARY KEY CHECK(id=1), minute INTEGER NOT NULL,
+                day TEXT NOT NULL DEFAULT '2026-12-10');
             CREATE TABLE IF NOT EXISTS bookings(
                 id INTEGER PRIMARY KEY, court TEXT NOT NULL, start INTEGER NOT NULL, end INTEGER NOT NULL,
                 name TEXT NOT NULL, contact TEXT NOT NULL, price INTEGER NOT NULL, code TEXT UNIQUE,
-                recovery TEXT NOT NULL UNIQUE, entered INTEGER, closed INTEGER, reason TEXT
+                recovery TEXT NOT NULL UNIQUE, entered INTEGER, closed INTEGER, reason TEXT,
+                day TEXT NOT NULL DEFAULT '2026-12-10'
             );
             CREATE INDEX IF NOT EXISTS booking_slot ON bookings(court, start, end);
             CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY, signature TEXT NOT NULL, result TEXT NOT NULL);
@@ -78,13 +94,25 @@ def initialize(path):
                 minute INTEGER NOT NULL, message TEXT NOT NULL
             );
         """)
-        db.execute("INSERT OR IGNORE INTO clock VALUES(1,?)", (INITIAL_TIME,))
+        db.execute("BEGIN IMMEDIATE")
+        for table in ("clock", "bookings"):
+            columns = {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}
+            if "day" not in columns:
+                db.execute(f"ALTER TABLE {table} ADD COLUMN day TEXT NOT NULL DEFAULT '{DAY}'")
+        db.execute("CREATE INDEX IF NOT EXISTS booking_day_slot ON bookings(day,court,start,end)")
+        db.execute("INSERT OR IGNORE INTO clock(id,minute,day) VALUES(1,?,?)", (INITIAL_TIME,DAY))
+        db.commit()
     finally:
         db.close()
 
 
 def now(db):
     return db.execute("SELECT minute FROM clock WHERE id=1").fetchone()[0]
+
+
+def clock(db):
+    row = db.execute("SELECT day,minute FROM clock WHERE id=1").fetchone()
+    return row["day"], row["minute"]
 
 
 def record(db, bid, message, minute=None):
@@ -107,30 +135,61 @@ def court_info(court):
     raise Problem("Vyber existující kurt.")
 
 
-def slot_data(row, start):
-    return {"sport": row[0], "court": row[1], "start": hhmm(start), "end": hhmm(start+60), "price": row[4]}
+def slot_data(row, start, day=DAY):
+    return {"sport": row[0], "court": row[1], "start": hhmm(start), "end": hhmm(start+60),
+            "price": row[4], "day": day}
 
 
-def available(db, row, start):
-    if start < row[2] or start+60 > row[3] or start < now(db):
-        return False
-    if row[1] == "S1":  # Ukázková uzavírka po celou otevírací dobu.
-        return False
-    return not db.execute("SELECT 1 FROM bookings WHERE court=? AND start<? AND end>? LIMIT 1",
-                          (row[1], start+60, start)).fetchone()
+def opening(row, day):
+    return (row[2], row[3]) if day == DAY else (480, 1320)
 
 
-def offers(db, sport, start):
-    minute = now(db)
-    occupied = {}
-    for booking in db.execute("SELECT court,start,end FROM bookings"):
+def busy_ranges(db, day):
+    if day == DAY:
+        occupied = {}
+    else:
+        occupied = {court: list(times) for court, times in TRAINING.items()}
+    for booking in db.execute("SELECT court,start,end FROM bookings WHERE day=?", (day,)):
         occupied.setdefault(booking["court"], []).append((booking["start"], booking["end"]))
-    choices = [(row, t) for row in COURTS if row[0] == sport
-               for t in range(row[2], row[3]-59, 60)
-               if row[1] != "S1" and t >= minute
-               and all(t >= end or t+60 <= begin for begin,end in occupied.get(row[1],()))]
+    return occupied
+
+
+def slot_state(row, day, start, current, occupied):
+    first, last = opening(row, day)
+    if start < first or start + 60 > last or (day,start) < current or (day == DAY and row[1] == "S1"):
+        return "closed"
+    if any(start < end and start+60 > begin for begin,end in occupied.get(row[1], ())):
+        return "busy"
+    return "free"
+
+
+def offers(db, sport, start, day=DAY):
+    current = clock(db)
+    occupied = busy_ranges(db, day)
+    # Nabídka nejbližších hodinových alternativ zachovává modelové časy z Ú5.
+    # Aktuální výběr v půl se nabídne nejdřív na jiném vhodném kurtu.
+    choices = []
+    for row in COURTS:
+        if row[0] != sport:
+            continue
+        first, last = opening(row, day)
+        starts = set(range(first, last-59, 60)) | {start}
+        choices.extend((row, t) for t in starts if slot_state(row, day, t, current, occupied) == "free")
     choices.sort(key=lambda pair: (abs(pair[1]-start), pair[1], int(pair[0][1][1:])))
-    return [slot_data(row, t) for row, t in choices]
+    return [slot_data(row, t, day) for row, t in choices]
+
+
+def schedule(db, sport, day):
+    courts = [r for r in COURTS if r[0] == sport]
+    if not courts:
+        raise Problem("Vyber sport z nabídky.")
+    start = min(opening(r, day)[0] for r in courts)
+    end = max(opening(r, day)[1] for r in courts)
+    starts = list(range(start, end, 30))
+    current, occupied = clock(db), busy_ranges(db, day)
+    return {"day":day,"starts":[hhmm(t) for t in starts],"end":hhmm(end),
+            "courts":[{"court":r[1],"price":r[4],"slots":[slot_state(r, day, t, current, occupied)
+                                                         for t in starts]} for r in courts]}
 
 
 def confirm(db, bid):
@@ -145,8 +204,8 @@ def confirm(db, bid):
         record(db, bid, "Připraven kód, cena a platební reference. Rezervace potvrzena.")
     else:
         code = row["code"]
-    return {"state":"confirmed", "id":rid(bid), "code":code, "ref":ref(bid), "day":DAY,
-            **slot_data(court_info(row["court"]), row["start"])}
+    return {"state":"confirmed", "id":rid(bid), "code":code, "ref":ref(bid),
+            **slot_data(court_info(row["court"]), row["start"], row["day"])}
 
 
 def book(db, data):
@@ -157,26 +216,30 @@ def book(db, data):
         raise Problem("Zadej e-mail, podle kterého tě může recepce ověřit.")
     row = court_info(data.get("court"))
     start = parse_time(data.get("start"))
+    day = parse_day(data.get("day", DAY))
     if start % 30:
         raise Problem("Začátek může být v celou nebo v půl.")
     fail = data.get("codeFailure") is True
-    signature = json.dumps([name, contact, row[1], start, fail], ensure_ascii=False)
+    fields = [name, contact, row[1], start, fail]
+    # Zachovat ID a výsledek starších pokusů, které pracovaly s výchozím dnem.
+    signature = json.dumps(fields if day == DAY else fields + [day], ensure_ascii=False)
     prev = db.execute("SELECT * FROM attempts WHERE id=?", (attempt,)).fetchone()
     if prev:
         if prev["signature"] != signature:
             raise Problem("Toto ID pokusu už patří jinému zadání.", 409)
         return json.loads(prev["result"])
-    if available(db, row, start):
+    if slot_state(row, day, start, clock(db), busy_ranges(db, day)) == "free":
         recovery = secrets.token_urlsafe(24)
-        bid = db.execute("""INSERT INTO bookings(court,start,end,name,contact,price,recovery)
-                            VALUES(?,?,?,?,?,?,?)""", (row[1], start, start+60, name, contact, row[4], recovery)).lastrowid
+        bid = db.execute("""INSERT INTO bookings(court,start,end,name,contact,price,recovery,day)
+                            VALUES(?,?,?,?,?,?,?,?)""",
+                         (row[1], start, start+60, name, contact, row[4], recovery, day)).lastrowid
         if fail:
             result = {"state":"pending","id":rid(bid),"recovery":recovery}
             record(db, bid, "Termín uložen. První příprava kódu selhala.")
         else:
             result = confirm(db, bid)
     else:
-        result = {"state":"busy","options":offers(db, row[0], start)}
+        result = {"state":"busy","options":offers(db, row[0], start, day)}
     db.execute("INSERT INTO attempts VALUES(?,?,?)", (attempt, signature, json.dumps(result, ensure_ascii=False)))
     return result
 
@@ -231,14 +294,15 @@ def details(db, bid):
     tx = db.execute("SELECT * FROM payments WHERE booking=?", (bid,)).fetchone()
     entries = db.execute("SELECT minute,message FROM history WHERE booking=? ORDER BY id", (bid,))
     return {"id":rid(bid),"name":row["name"],"state":state(row),"ref":ref(bid),
-            **slot_data(court_info(row["court"]), row["start"]), "payment":payment_row(tx) if tx else None,
+            **slot_data(court_info(row["court"]), row["start"], row["day"]), "payment":payment_row(tx) if tx else None,
             "loans":loans(db,bid),"closed":None if row["closed"] is None else hhmm(row["closed"]),
             "reason":row["reason"],"history":[hhmm(r["minute"])+" · "+r["message"] for r in entries]}
 
 
-def payable_now(row, minute):
-    if row["entered"] is None and not row["start"] <= minute < row["end"]:
-        raise Problem("Příchod je mimo dobu rezervace. Zkontroluj testovací čas.", 409)
+def payable_now(row, current):
+    day, minute = current
+    if row["entered"] is None and (day != row["day"] or not row["start"] <= minute < row["end"]):
+        raise Problem("Příchod je mimo dobu rezervace. Zkontroluj testovací datum a čas.", 409)
 
 
 def post_payment(db, bid, data):
@@ -262,10 +326,11 @@ def post_payment(db, bid, data):
         if len(prior)==1 and (prior[0]["tx"],prior[0]["booking"],prior[0]["method"]) == (tx,bid,method):
             return "Stejná transakce už je u rezervace. Zůstává jediný zápis."
         raise Problem("ID transakce nebo rezervace už patří jiné úhradě. Zkontroluj doklad.", 409)
-    payable_now(row, now(db))
+    current = clock(db)
+    payable_now(row, current)
     source = "doklad" if proof else "pokladna"
     db.execute("INSERT INTO payments VALUES(?,?,?,?,?,?,?,?,?,?)",
-               (tx,bid,row["price"],"CZK",method,DAY,now(db),source,proof,"recepce" if proof else None))
+               (tx,bid,row["price"],"CZK",method,*current,source,proof,"recepce" if proof else None))
     record(db, bid, f"Úhrada {tx} · {row['price']} Kč · {source}.")
     return "Úhrada je přiřazená k rezervaci."
 
@@ -274,7 +339,7 @@ def admit(db, bid, data):
     row = db.execute("SELECT * FROM bookings WHERE id=?", (bid,)).fetchone()
     if row["entered"] is not None:
         raise Problem("Vstup k této rezervaci už byl využit.", 409)
-    payable_now(row, now(db))
+    payable_now(row, clock(db))
     if not db.execute("SELECT 1 FROM payments WHERE booking=?", (bid,)).fetchone():
         raise Problem("Bez doložené úhrady nelze povolit vstup ani vydat vybavení.", 409)
     items = data.get("items")
@@ -311,11 +376,16 @@ def give_back(db,bid,data):
 
 
 def set_clock(db, data):
-    t=parse_time(data.get("time"))
-    if t<now(db):
-        raise Problem("Hodiny lze posunout jen dopředu.")
-    db.execute("UPDATE clock SET minute=? WHERE id=1",(t,))
-    ready=db.execute("""SELECT id,end FROM bookings WHERE entered IS NOT NULL AND closed IS NULL AND end<=?
-                        AND NOT EXISTS(SELECT 1 FROM loans WHERE booking=bookings.id)""",(t,)).fetchall()
+    current_day, current_time = clock(db)
+    day = parse_day(data.get("day", current_day))
+    t = parse_time(data.get("time"))
+    if (day,t) < (current_day,current_time):
+        raise Problem("Testovací datum a čas lze posunout jen dopředu.")
+    db.execute("UPDATE clock SET day=?,minute=? WHERE id=1", (day,t))
+    ready = db.execute("""SELECT id,end FROM bookings
+                           WHERE entered IS NOT NULL AND closed IS NULL
+                           AND (day<? OR (day=? AND end<=?))
+                           AND NOT EXISTS(SELECT 1 FROM loans WHERE booking=bookings.id)""",
+                       (day,day,t)).fetchall()
     for row in ready:
         close_visit(db,row["id"],row["end"],"konec termínu")

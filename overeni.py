@@ -180,6 +180,32 @@ class Scenarios(unittest.TestCase):
             self.assertEqual(self.client.request(url)[0],200)
         self.client.ok("desk/logout",{}); self.assertEqual(self.client.request("desk/ledger")[0],401)
 
+    def test_kalendar_po_dnech_a_pulhodinach(self):
+        day = "2026-12-11"
+        def timetable():
+            return self.guest.ok("schedule?sport=Badminton&day="+day)
+        first = timetable()
+        def slot(table,time):
+            return table["courts"][0]["slots"][table["starts"].index(time)]
+        self.assertEqual(slot(first,"10:00"),"busy")
+        self.assertEqual(slot(first,"16:00"),"free")
+        self.assertEqual(self.reserve(start="16:00")["state"],"confirmed")
+        r=self.reserve(start="16:00",day=day)
+        self.assertEqual((r["state"],r["day"]),("confirmed",day))
+        after = timetable()
+        self.assertEqual(slot(after,"15:30"),"busy")
+        self.assertEqual(slot(after,"16:00"),"busy")
+        self.assertNotIn("Eva Testová",str(after))
+        self.client.ok("desk/verify",{"code":r["code"]})
+        self.clock("16:00")
+        self.assertEqual(self.client.request("desk/pay",self.paydata(r))[0],409)
+        self.client.ok("desk/clock",{"day":day,"time":"16:00"})
+        payment=self.client.ok("desk/pay",self.paydata(r))["visit"]["payment"]
+        self.assertEqual((payment["day"],payment["time"]),(day,"16:00"))
+        self.assertEqual(self.admit(r,[])["state"],"Otevřená")
+        self.clock("17:00")
+        self.assertEqual(self.client.ok("desk/state")["visit"]["closed"],"17:00")
+
 
 if __name__=="__main__":
     unittest.main(verbosity=2)

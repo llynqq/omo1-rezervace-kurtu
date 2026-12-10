@@ -15,7 +15,7 @@ async function until(test,label,timeout=14000) {
 async function app(parent) {
   const frame=document.createElement("iframe"); frame.title="Zkušební hala"; frame.src="index.html"; parent.append(frame);
   const doc=()=>frame.contentDocument, el=id=>doc()?.getElementById(id);
-  await until(()=>el("options")?.children.length && el("navDesk").onclick,"načtení aplikace",60000);
+  await until(()=>el("schedule")?.rows.length>1 && el("navDesk").onclick,"načtení aplikace",60000);
   return {frame,el,doc};
 }
 async function run() {
@@ -34,9 +34,11 @@ async function run() {
     async function reset() {
       click("navDesk");await until(()=>shown("pin")||shown("reset"),"recepce");
       if(shown("pin")){val("pin","2468");submit("loginForm");await until(()=>shown("reset"),"přihlášení");}
-      click("reset");await until(()=>shown("bookForm")&&text("wallClock")==="15:00","nový test");
+      click("reset");await until(()=>shown("schedule")&&text("wallClock")==="15:00","nový test");
     }
     async function book() {
+      await until(()=>shown("schedule")&&el("schedule").querySelector('button[data-court="B1"][data-start="17:00"]'), "volný B1 v rozpisu");
+      el("schedule").querySelector('button[data-court="B1"][data-start="17:00"]').click();
       submit("bookForm");await until(()=>shown("ticketCode"),"vytvoření rezervace");
       eq(has("ticketRef","R001")&&has("ticketRef","P001")&&has("ticketSlot","280 Kč"),"Neúplné potvrzení");
       click("toDesk");await until(()=>shown("findForm"),"otevření recepce");
@@ -86,11 +88,24 @@ async function run() {
     eq(closings.length===1,"Opakované uzavření");
     evidence("AK08",{v_17_59:"Otevřená",v_18_00:text("closeSummary"),zapisu_v_18_01:closings.length});
     await reset();
+    click("next");
+    await until(()=>el("day").value==="2026-12-11"&&has("scheduleTitle","11. prosince")&&el("schedule").rows.length===4,"přepnutí data");
+    const tabs=[...el("sports").querySelectorAll("button")];
+    tabs.find(x=>x.textContent==="Tenis").click();
+    await until(()=>has("scheduleTitle","Tenis")&&el("schedule").rows.length===2,"přepnutí sportu");
+    eq(el("schedule").querySelector('[data-court="T1"][data-start="11:00"]').classList.contains("busy"),"Blokace tréninku");
+    const slot=el("schedule").querySelector('button[data-court="T1"][data-start="13:00"]');
+    eq(slot,"Hledaná volná hodina pro tenis");slot.click();
+    eq(has("selectedSlot","T1")&&has("selectedDate","11. prosince")&&has("price","360 Kč"),"Shrnutí rezervace");
+    submit("bookForm");await until(()=>shown("ticketCode"),"potvrzení dalšího dne");
+    await until(()=>el("schedule").querySelector('[data-court="T1"][data-start="13:00"]').classList.contains("busy"),"aktualizace obsazení");
+    evidence("Kalendář",{den:"11. prosince",sport:"Tenis",zaplneny:"T1 v 13:00 po potvrzení"});
+    await reset();
     const clients=[],times=[]; grid=document.createElement("div");grid.className="loadgrid";document.body.append(grid);
     for(let i=0;i<30;i+=5) clients.push(...await Promise.all(Array.from({length:5},()=>app(grid))));
     function measure(client) {
       return new Promise((resolve,reject)=>{
-        const w=client.frame.contentWindow,target=client.el("options");
+        const w=client.frame.contentWindow,target=client.el("schedule");
         const stop=setTimeout(()=>{observer.disconnect();reject(new Error("Přehled se nenačetl."));},12000);
         const begin=performance.now(), observer=new MutationObserver(()=>{
           observer.disconnect();

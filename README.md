@@ -1,6 +1,6 @@
 # Rezervace a využití kurtu
 
-Prototyp k úkolu Ú6 z předmětu KIT/OMO1 na UHK. Hráč si rezervuje kurt, recepce ověří příchod a úhradu a po hře přijme vypůjčené vybavení. Ukázková hala má tři badmintonové kurty, tenis a squash. Squash je pro test prázdné nabídky celý den uzavřený.
+Prototyp k úkolu Ú6 z předmětu KIT/OMO1 na UHK. Hráč si rezervuje kurt, recepce ověří příchod a úhradu a po hře přijme vypůjčené vybavení. V týdenním ukázkovém kalendáři jsou tři badmintonové kurty, tenis a squash. Rozpis používá fiktivní dostupnost, tarify a blokace tréninků. Squash je pro test prázdné nabídky 10. prosince uzavřený.
 
 ## Spuštění
 
@@ -14,12 +14,12 @@ Na Windows funguje také `py app.py` nebo dvojklik na `spustit.cmd`. Otevři v p
 
 ## Vyzkoušení návštěvy
 
-1. Na kartě **Rezervace** potvrď badmintonový kurt **B1 v 17:00** za **280 Kč**. Zobrazí se číslo rezervace, kód a platební reference. Termín trvá hodinu.
+1. Na kartě **Rezervace** klikni 10. prosince na badmintonový kurt **B1 v 17:00**. Pod rozpisem zkontroluj čas **17:00–18:00**, cenu **280 Kč** a potvrď rezervaci. Zobrazí se její číslo, kód a platební reference.
 2. Zvol **Přejít na recepci**, přihlas se ukázkovým PINem **2468** a klikni na **Ověřit rezervaci**. Přechod z potvrzení už do formuláře vložil kód. Při ručním dohledání zadej číslo rezervace nebo jméno a e-mail z rezervace.
 3. V **Hodinách haly** nastav **17:00**. Nech potvrzení pokladny, zadej např. **TX-101** a klikni na **Zapsat výsledek**. Zaškrtni vydaný klíč a povol vstup.
 4. Nastav **17:55** a klikni na **Vrátit Klíč K12**. U návštěvy uvidíš čas a důvod uzavření.
 
-Pro nový průchod použij dole na recepci **Začít nový test**. Potvrzením se vyčistí zdejší cvičné rezervace a testovací čas se vrátí na 15:00. Všechny scénáře se odehrávají 10. prosince 2026.
+Pro nový průchod použij dole na recepci **Začít nový test**. Potvrzením se vyčistí zdejší cvičné rezervace a testovací čas se vrátí na 10. prosince v 15:00. Pro rezervaci na jiný den nastav příslušné datum také v **Hodinách haly**. Každé políčko v rozpisu udává dostupnost začátku hodinové rezervace. Třicetiminutové rozestupy umožní začít v celou i v půl.
 
 ### Dvě výjimky pro předvedení
 
@@ -30,7 +30,9 @@ Pro nový průchod použij dole na recepci **Začít nový test**. Potvrzením s
 
 | Příkaz | Co zkontroluje |
 | --- | --- |
-| `python overeni.py` | Deset testů přes HTTP pro AK01 až AK09 a AK11 z Ú5. Patří sem souběh rezervací, dvojí doručení platby i přístup k interním údajům. |
+| `python overeni.py` | Testy přes HTTP pro AK01 až AK09 a AK11 z Ú5 a pro vícedenní rozpis. Patří sem souběh rezervací, dvojí doručení platby i přístup k interním údajům. |
 | `python overeni_ui.py` | V prohlížeči otevři **http://127.0.0.1:8001** a stiskni **Spustit ověření**. Test projde formuláře a pro AK10 měří deset načtení ve 30 současných zobrazeních. Výsledky vypíše stránka i terminál. |
 
 Každý způsob ověření používá vlastní dočasnou databázi. Pokladna i čas jsou v prototypu simulované. Potvrzení se zobrazí na stránce. Ukázkový PIN slouží k přepínání rolí s fiktivními daty, přístup k interním údajům kontroluje server. Pro reálnou halu by bylo třeba připojit pokladnu a osobní účty recepčních a potvrdit pravidla pro výdej více předmětů.
+
+Protokol k Ú6 zachycuje i první měření z [verze před rozšířením kalendáře](../../commit/a0a04cd64353f90805ff719669634f844d213bab).
