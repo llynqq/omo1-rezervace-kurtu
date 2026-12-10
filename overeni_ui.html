@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ověření přes formulář</title>
+<style>body{font:16px/1.45 system-ui;color:#193e37;margin:18px}button,a{font:inherit;margin-right:15px}pre{white-space:pre-wrap}iframe{width:98%;height:430px;border:1px solid #ccc}.loadgrid{position:fixed;inset:0;display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(5,1fr);background:white;z-index:5}.loadgrid iframe{width:100%;height:100%;min-width:0;min-height:0;border:1px solid #bbb;box-sizing:border-box}</style></head>
+<body><h1>Ověření přes formulář</h1><p>Scénáře používají samostatnou testovací databázi. Měření otevře třicet zobrazení nabídky.</p>
+<button id="run">Spustit ověření</button><a href="index.html">Otevřít aplikaci</a>
+<pre id="result" role="status">Připraveno.</pre><div id="frame"></div>
+<script>
+"use strict";
+const wait = ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function until(test,label,timeout=14000) {
+  const end=performance.now()+timeout;
+  while(performance.now()<end) { if(test())return; await wait(22); }
+  throw new Error("Nedokončený krok: "+label);
+}
+async function app(parent) {
+  const frame=document.createElement("iframe"); frame.title="Zkušební hala"; frame.src="index.html"; parent.append(frame);
+  const doc=()=>frame.contentDocument, el=id=>doc()?.getElementById(id);
+  await until(()=>el("options")?.children.length && el("navDesk").onclick,"načtení aplikace",60000);
+  return {frame,el,doc};
+}
+async function run() {
+  const button=document.getElementById("run"), out=document.getElementById("result");
+  button.disabled=true;const results={scenarios:[]}, evidence=(name,observed)=>{results.scenarios.push({name,observed});out.textContent=JSON.stringify(results,null,2);};
+  const host=document.getElementById("frame");host.replaceChildren();
+  let grid;
+  try {
+    const {frame,el}=await app(host);
+    const click=id=>el(id).click(), val=(id,s)=>{el(id).value=s;el(id).dispatchEvent(new Event("change",{bubbles:true}));};
+    const text=id=>el(id).textContent, has=(id,s)=>text(id).includes(s);
+    const shown=id=>el(id)&&el(id).getClientRects().length>0;
+    const eq=(ok,info)=>{if(!ok)throw new Error(info);};
+    function submit(id){el(id).requestSubmit();}
+    frame.contentWindow.confirm=()=>true;
+    async function reset() {
+      click("navDesk");await until(()=>shown("pin")||shown("reset"),"recepce");
+      if(shown("pin")){val("pin","2468");submit("loginForm");await until(()=>shown("reset"),"přihlášení");}
+      click("reset");await until(()=>shown("bookForm")&&text("wallClock")==="15:00","nový test");
+    }
+    async function book() {
+      submit("bookForm");await until(()=>shown("ticketCode"),"vytvoření rezervace");
+      eq(has("ticketRef","R001")&&has("ticketRef","P001")&&has("ticketSlot","280 Kč"),"Neúplné potvrzení");
+      click("toDesk");await until(()=>shown("findForm"),"otevření recepce");
+    }
+    async function verifyCode(){submit("findForm");await until(()=>shown("selected")&&has("visitName","R001"),"ověření kódu");}
+    async function clock(t){val("clock",t);submit("clockForm");await until(()=>text("wallClock")===t&&has("clockMsg",t),"hodiny "+t);}
+    async function pay(tx) {
+      val("tx",tx);submit("payForm");
+      await until(()=>has("paySummary",tx)&&has("paySummary","1 zápis"),"zápis úhrady");
+    }
+    async function admit(items) {
+      el("key").checked=items.includes("klíč");el("racket").checked=items.includes("raketa");
+      submit("admitForm");await until(()=>text("visitState")==="Otevřená","povolení vstupu");
+    }
+    async function give(name,left) {
+      const b=[...el("loanList").querySelectorAll("button")].find(x=>x.textContent.includes(name));
+      eq(b,"Chybí otevřená výpůjčka "+name);b.click();
+      await until(()=>text("loanSummary").endsWith(String(left)),"vrácení "+name);
+    }
+    await reset();await book();await verifyCode();await clock("17:00");await pay("TX-101");await admit(["klíč"]);
+    await clock("17:55");await give("K12",0);
+    eq(has("closeSummary","17:55")&&text("visitState")==="Uzavřená","AK01 uzavření");
+    evidence("AK01",{rezervace:text("visitName"),platba:text("paySummary"),stav:text("visitState"),uzavreni:text("closeSummary")});
+    await reset();await book();
+    val("findMode","manual");val("query","Eva Testová");val("verifyContact","");submit("findForm");
+    await until(()=>has("findMsg","nepodařilo"),"zamítnutí samotného jména");
+    eq(!shown("selected"),"Samotné jméno povolilo pokračování");
+    val("verifyContact","eva@example.test");submit("findForm");await until(()=>shown("selected"),"dohledání s kontaktem");
+    await clock("17:00");val("outcome","unknown");submit("payForm");await until(()=>has("payMsg","neodpověděla"),"výpadek");
+    eq(el("admit").disabled,"Vstup se zpřístupnil bez úhrady");
+    val("outcome","proof");val("reference","P999");val("tx","TX-102");val("proof","D-17");submit("payForm");
+    await until(()=>has("payMsg","Nesouhlasí"),"doklad jiné rezervace");eq(el("admit").disabled,"Chybný doklad povolil vstup");
+    val("reference","P001");await pay("TX-102");await admit(["klíč","raketa"]);
+    val("outcome","confirmed");submit("payForm");await until(()=>has("payMsg","jediný zápis"),"opožděná pokladna");
+    click("showLedger");await until(()=>shown("ledgerPanel")&&el("ledger").children.length,"evidence úhrad");
+    eq(el("ledger").children.length===1&&has("ledger","D-17"),"Dvojí platba");
+    evidence("AK04, AK05, AK06",{dohledani:"Samotné jméno odmítnuto, jméno se shodným e-mailem ověřeno.",chybnyDoklad:"P999 odmítnuta, vstup zůstal zablokován.",pokladna:text("ledger")});
+    await clock("17:50");await give("K12",1);eq(text("visitState")==="Otevřená","Předčasné uzavření");
+    await clock("18:00");eq(text("visitState")==="Otevřená"&&has("loanList","Raketa R07 · od"),"Konec termínu s nevrácenou raketou");
+    const atEnd=text("visitState")+" · "+text("loanSummary")+" · Raketa R07";
+    await clock("18:05");await give("R07",0);eq(has("closeSummary","18:05"),"Poslední vrácení");
+    evidence("AK07",{v_18_00:atEnd,po_vraceni:text("closeSummary"),vypujcky:text("loanSummary")});
+    await reset();await book();await verifyCode();await clock("17:00");await pay("TX-103");await admit([]);
+    await clock("17:59");eq(text("visitState")==="Otevřená","Hranice před koncem");
+    await clock("18:00");eq(has("closeSummary","18:00"),"Hranice na konci");
+    await clock("18:01");const closings=[...el("history").children].filter(x=>x.textContent.includes("Návštěva uzavřena"));
+    eq(closings.length===1,"Opakované uzavření");
+    evidence("AK08",{v_17_59:"Otevřená",v_18_00:text("closeSummary"),zapisu_v_18_01:closings.length});
+    await reset();
+    const clients=[],times=[]; grid=document.createElement("div");grid.className="loadgrid";document.body.append(grid);
+    for(let i=0;i<30;i+=5) clients.push(...await Promise.all(Array.from({length:5},()=>app(grid))));
+    function measure(client) {
+      return new Promise((resolve,reject)=>{
+        const w=client.frame.contentWindow,target=client.el("options");
+        const stop=setTimeout(()=>{observer.disconnect();reject(new Error("Přehled se nenačetl."));},12000);
+        const begin=performance.now(), observer=new MutationObserver(()=>{
+          observer.disconnect();
+          w.requestAnimationFrame(()=>w.requestAnimationFrame(()=>{clearTimeout(stop);resolve(performance.now()-begin);}));
+        });
+        observer.observe(target,{childList:true});
+        client.el("refresh").click();
+      });
+    }
+    for(let i=0;i<10;i++)times.push(...await Promise.all(clients.map(measure)));
+    times.sort((a,b)=>a-b);
+    results.performance={views:30,samples:times.length,within2s:times.filter(x=>x<=2000).length,
+      p95ms:Math.round(times[Math.ceil(times.length*.95)-1]),maxms:Math.round(times.at(-1))};
+    results.engine=navigator.userAgent;results.done=true;
+  } catch(e) {results.error=String(e);results.done=false;}
+  finally {
+    if(grid)grid.remove();button.disabled=false;
+    out.textContent=JSON.stringify(results,null,2);
+    await fetch("qa-result",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(results)}).catch(()=>{});
+  }
+}
+document.getElementById("run").onclick=run;
+if(location.search==="?run")run();
+</script></body></html>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rezervace kurtu · Sportovní hala</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="ui.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <div class="brand"><span class="court-mark" aria-hidden="true"></span>Sportovní hala</div>
+    <nav aria-label="Část aplikace"><button id="navBook" aria-current="page">Rezervace</button><button id="navDesk">Recepce</button></nav>
+  </div>
+</header>
+<main>
+  <div class="dateline"><span>Čtvrtek 10. prosince 2026</span><span>Testovací čas <b id="wallClock">15:00</b></span></div>
+  <p id="connection" class="notice error" role="alert" hidden></p>
+  <div id="bookPage">
+    <h1>Rezervace kurtu</h1>
+    <p class="lead">Vyber si hodinu hry. Vstupní kód pak ukážeš na recepci.</p>
+    <div class="grid">
+      <section class="panel">
+        <h2>Kurt a termín</h2>
+        <form id="bookForm">
+          <div class="fields">
+            <label>Sport<select id="sport"></select></label>
+            <label>Kurt<select id="court"></select></label>
+            <label>Začátek<select id="start"><option>16:00</option><option>16:30</option><option selected>17:00</option><option>17:30</option><option>18:00</option></select></label>
+            <div class="price"><span>Cena za 60 minut</span><b id="price">280 Kč</b></div>
+          </div>
+          <hr>
+          <h3>Údaje hráče</h3>
+          <div class="fields">
+            <label>Jméno<input id="player" required maxlength="120" value="Eva Testová" autocomplete="off"></label>
+            <label>E-mail<input id="contact" type="email" required maxlength="120" value="eva@example.test" autocomplete="off"></label>
+          </div>
+          <details class="sim"><summary>Nastavení testu</summary>
+            <label class="check"><input type="checkbox" id="codeFail"> První vytvoření kódu selže</label>
+          </details>
+          <button type="submit" class="primary" id="book">Rezervovat kurt</button>
+        </form>
+        <p id="bookMsg" class="notice" role="status" hidden></p>
+        <div id="confirmation" class="ticket" hidden aria-live="polite">
+          <h3>Rezervace potvrzena</h3>
+          <p id="ticketSlot"></p>
+          <div class="ticket-code"><span>Vstupní kód</span><strong id="ticketCode"></strong></div>
+          <p id="ticketRef" class="muted"></p>
+          <div class="actions"><button id="toDesk" class="primary">Přejít na recepci</button><button id="newBooking" class="quiet">Další rezervace</button></div>
+        </div>
+        <button id="recover" class="secondary" hidden>Znovu připravit potvrzení</button>
+      </section>
+      <aside class="panel offers"><h2 id="offersHeading">Volné termíny</h2><p class="muted" id="offersHelp">Pro vybraný sport, od nejbližšího času.</p>
+        <button id="refresh" class="text-btn">Aktualizovat nabídku</button>
+        <ul id="options" class="slots" aria-live="polite"></ul>
+        <button id="cancelOffer" class="quiet" hidden>Ukončit výběr</button>
+      </aside>
+    </div>
+  </div>
+  <div id="deskPage" hidden>
+    <div class="headrow"><div><h1>Recepce</h1><p class="lead">Ověření rezervace, úhrady a vrácení vybavení.</p></div><button id="logout" class="quiet" hidden>Odhlásit se</button></div>
+    <section id="loginPanel" class="panel login"><h2>Přihlášení recepce</h2>
+      <p class="muted">Pro výukovou ukázku použij PIN <b>2468</b>.</p>
+      <form id="loginForm" class="line"><label>PIN<input id="pin" type="password" inputmode="numeric" required autocomplete="off" maxlength="24"></label><button class="primary">Přihlásit se</button></form>
+      <p id="loginMsg" class="notice" role="status" hidden></p>
+    </section>
+    <div id="deskBody" hidden>
+      <div class="grid">
+        <section class="panel"><h2>Příchod hráče</h2>
+          <form id="findForm">
+            <label>Způsob ověření<select id="findMode"><option value="code">Vstupní kód</option><option value="manual">Ruční dohledání</option></select></label>
+            <label id="codeBox">Kód z potvrzení<input id="entryCode" placeholder="K-…" autocomplete="off"></label>
+            <div id="manualBox" hidden><label>Číslo rezervace nebo jméno<input id="query" placeholder="R001 nebo Eva Testová" autocomplete="off"></label><label>E-mail sdělený hráčem<input id="verifyContact" type="email" autocomplete="off"></label></div>
+            <button class="primary" id="verify">Ověřit rezervaci</button>
+          </form>
+          <p id="findMsg" class="notice" role="status" hidden></p>
+        </section>
+        <section class="panel clock"><h2>Hodiny haly</h2><p class="muted">Posun času vyhodnotí konec termínu u všech otevřených návštěv.</p>
+          <form id="clockForm" class="line"><label>Testovací čas<input id="clock" type="time" required value="17:00"></label><button class="secondary">Nastavit čas</button></form>
+          <p id="clockMsg" class="notice" role="status" hidden></p>
+        </section>
+      </div>
+      <div id="selected" hidden>
+        <div class="visit-head"><div><small>Ověřená rezervace</small><h2 id="visitName"></h2><p id="visitSlot"></p></div><strong id="visitState" class="status"></strong></div>
+        <div class="grid">
+          <section class="panel"><h2>Úhrada</h2><p id="paySummary" class="summary"></p>
+            <form id="payForm">
+              <label>Výsledek pokladny<select id="outcome"><option value="confirmed">Potvrzeno pokladnou</option><option value="unknown">Pokladna neodpověděla</option><option value="declined">Platba zamítnuta</option><option value="proof">Ručně doloženo</option></select></label>
+              <div id="payFields" class="fields">
+                <label>ID transakce<input id="tx" maxlength="80" autocomplete="off"></label>
+                <label>Platební reference<input id="reference" maxlength="80" autocomplete="off"></label>
+                <label>Částka v Kč<input id="amount" type="number" step="1" min="0"></label>
+                <label>Způsob platby<select id="method"><option value="karta">Karta</option><option value="hotovost">Hotovost</option></select></label>
+                <label id="proofBox" hidden>Číslo dokladu<input id="proof" maxlength="120" autocomplete="off"></label>
+              </div>
+              <button class="secondary" id="postPayment">Zapsat výsledek</button>
+            </form><p id="payMsg" class="notice" role="status" hidden></p>
+          </section>
+          <section class="panel"><h2>Vstup a výpůjčky</h2>
+            <form id="admitForm"><fieldset><legend>Vydané vybavení</legend><label class="check"><input type="checkbox" id="key"> Klíč K12</label><label class="check"><input type="checkbox" id="racket"> Raketa R07</label></fieldset>
+              <p class="muted" id="admitHint">Vstup se zpřístupní po ověření úhrady.</p><button class="primary" id="admit" disabled>Povolit vstup</button>
+            </form>
+            <p id="loanSummary" class="summary"></p><ul id="loanList" class="loans"></ul>
+            <p id="closeSummary" class="muted"></p><p id="loanMsg" class="notice" role="status" hidden></p>
+          </section>
+        </div>
+        <section class="panel trail"><h2>Průběh návštěvy</h2><ol id="history"></ol></section>
+      </div>
+      <div class="foot-actions"><button class="text-btn" id="showLedger">Interní přehled úhrad</button><button id="reset" class="text-btn">Začít nový test</button></div>
+      <section id="ledgerPanel" class="panel" hidden><h2>Interní přehled úhrad</h2><ul id="ledger"></ul></section>
+    </div>
+  </div>
+</main>
+<footer><span>Projekt KIT/OMO1 · Ú6</span><span>Výuková simulace pokladny a času</span></footer>
+</body>
+</html>
