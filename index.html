@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rezervace kurtu · Sportovní hala</title>
   <link rel="stylesheet" href="style.css">
+  <script src="pages-runtime.js" defer></script>
   <script src="ui.js" defer></script>
 </head>
 <body>
@@ -16,6 +17,8 @@
 </header>
 <main>
   <div class="dateline"><span>Výukový prototyp</span><span>Hodiny haly <b id="hallDay"></b> <b id="wallClock">15:00</b></span></div>
+  <p class="muted" id="pagesNote">Online ukázka. Termíny a platby se ukládají v tomto prohlížeči. Použij testovací údaje.</p>
+  <p class="notice" id="pagesStatus" role="status">Načítám výukovou databázi…</p>
   <p id="connection" class="notice error" role="alert" hidden></p>
   <div id="bookPage">
     <h1>Rezervace kurtů</h1>

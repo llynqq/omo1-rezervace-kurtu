@@ -19,7 +19,7 @@ async function api(path, body) {
   const options = body === undefined ? {} : {
     method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body)
   };
-  const response = await fetch("api/" + path, options);
+  const response = await window.hallApi("api/" + path, options);
   const value = await response.json();
   if (!response.ok) {
     const error = new Error(value.error || "Požadavek se nepodařil.");
@@ -358,4 +358,4 @@ async function init() {
   });
   await refreshSchedule();
 }
-init().catch(e=>say("connection","Aplikaci se nepodařilo načíst. Spusť ji příkazem python app.py a otevři zobrazenou adresu. "+e.message,true));
+init().catch(e=>say("connection",""+e.message,true));
